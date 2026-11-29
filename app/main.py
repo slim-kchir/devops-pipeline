@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 app = FastAPI(title="devops-pipeline")
 
-# Version injectee au build Docker (sha du commit) ; "dev" en local.
+# Version injected at Docker build time (commit sha); "dev" locally.
 APP_VERSION = os.getenv("APP_VERSION", "dev")
 
 

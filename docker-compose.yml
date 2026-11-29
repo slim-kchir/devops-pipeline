@@ -1,4 +1,4 @@
-# Lance l'API avec une seule commande : docker compose up --build
+# Starts the API with a single command: docker compose up --build
 services:
   api:
     build:

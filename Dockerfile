@@ -1,36 +1,36 @@
-# Image legere officielle Python
+# Official slim Python image
 FROM python:3.13-slim
 
-# Relie le package ghcr.io a ce depot GitHub
+# Links the ghcr.io package to this GitHub repository
 LABEL org.opencontainers.image.source="https://github.com/slim-kchir/devops-pipeline"
 
-# Version de l'app (la CI passe le sha du commit : --build-arg APP_VERSION=...)
+# App version (the CI passes the commit sha: --build-arg APP_VERSION=...)
 ARG APP_VERSION=dev
 
-# Pas de fichiers .pyc, logs affiches immediatement
+# No .pyc files, logs shown immediately
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_VERSION=${APP_VERSION}
 
 WORKDIR /app
 
-# Dependances d'abord : Docker garde cette couche en cache
-# tant que requirements.txt ne change pas.
+# Dependencies first: Docker caches this layer
+# as long as requirements.txt does not change.
 COPY requirements.txt .
-# pip sert seulement a installer : on le retire ensuite, dans la meme couche
+# pip is only needed to install: remove it afterwards, in the same layer
 RUN pip install --no-cache-dir -r requirements.txt \
     && pip uninstall -y pip
 
-# Code de l'application
+# Application code
 COPY app/ ./app/
 
-# Ne pas tourner en root dans le conteneur
+# Do not run as root inside the container
 RUN useradd --create-home appuser
 USER appuser
 
 EXPOSE 8000
 
-# Docker verifie lui-meme que l'API repond (curl n'existe pas dans l'image slim)
+# Docker itself checks that the API responds (curl is not in the slim image)
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
 
