@@ -5,8 +5,8 @@ on:
     branches: [main]
   pull_request:
 
-# Lecture seule par defaut ; seul le job docker recoit en plus le droit
-# de publier l'image (bloc permissions de ce job).
+# Read-only by default; only the docker job also gets the right
+# to publish the image (permissions block of that job).
 permissions:
   contents: read
 
@@ -22,7 +22,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
-      - name: Installer les dependances
+      - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
       - name: Lint (ruff)
@@ -48,8 +48,8 @@ jobs:
       - name: Format (terraform fmt)
         run: terraform fmt -check -recursive
 
-      # Pas de compte AWS ici : on verifie seulement que le code est valide
-      - name: Init sans backend
+      # No AWS account here: only check that the code is valid
+      - name: Init without backend
         run: terraform init -backend=false -input=false
 
       - name: Validate
@@ -58,17 +58,17 @@ jobs:
   docker:
     needs: lint-and-test
     runs-on: ubuntu-latest
-    # Droit d'ecrire dans GitHub Container Registry (ghcr.io) avec le GITHUB_TOKEN
+    # Write access to GitHub Container Registry (ghcr.io) with the GITHUB_TOKEN
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Construire l'image
+      - name: Build the image
         run: docker build --build-arg APP_VERSION="sha-${GITHUB_SHA::7}" -t devops-pipeline:ci .
 
-      - name: Smoke test du conteneur
+      - name: Container smoke test
         run: |
           docker run -d --name api -p 8000:8000 devops-pipeline:ci
           for i in $(seq 1 15); do
@@ -79,27 +79,27 @@ jobs:
             fi
             sleep 1
           done
-          echo "L'API n'a pas repondu" >&2
+          echo "The API did not respond" >&2
           docker logs api
           exit 1
 
-      # Publication : seulement apres un push sur main (jamais depuis une PR)
-      - name: Connexion a ghcr.io
+      # Publish: only after a push to main (never from a PR)
+      - name: Log in to ghcr.io
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Publier l'image sur ghcr.io
+      - name: Publish the image to ghcr.io
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          # ghcr.io exige un nom en minuscules (GITHUB_REPOSITORY peut contenir des majuscules)
+          # ghcr.io requires a lowercase name (GITHUB_REPOSITORY may contain uppercase)
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker tag devops-pipeline:ci "$IMAGE:latest"
           docker tag devops-pipeline:ci "$IMAGE:sha-${GITHUB_SHA::7}"
           docker push --all-tags "$IMAGE"
-          echo "Image publiee : $IMAGE"
+          echo "Image published: $IMAGE"
 
 
-  # Deploiement Kubernetes gratuit : un cluster "kind" jetable dans la CI
+  # Free Kubernetes deployment: a throwaway "kind" cluster in the CI
   kubernetes:
     needs: lint-and-test
     runs-on: ubuntu-latest
@@ -108,48 +108,49 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Installer kind
+      - name: Install kind
         run: |
           curl -fsSLo kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
           chmod +x kind && sudo mv kind /usr/local/bin/kind
           kind version
           kubectl version --client
 
-      - name: Construire l'image
+      - name: Build the image
         run: docker build --build-arg APP_VERSION="sha-${GITHUB_SHA::7}" -t devops-pipeline:ci .
 
-      - name: Creer le cluster et charger l'image
+      - name: Create the cluster and load the image
         run: |
           kind create cluster --name ci --wait 120s
           kind load docker-image devops-pipeline:ci --name ci
 
-      - name: Deployer
+      - name: Deploy
         run: |
           kubectl apply -f k8s/
           kubectl rollout status deployment/devops-pipeline --timeout=120s
           kubectl get pods -o wide
 
-      - name: Tester via le Service
+      - name: Test through the Service
         run: |
           kubectl port-forward service/devops-pipeline 8080:80 &
           for i in $(seq 1 15); do
             if curl -fsS http://localhost:8080/health; then
-              echo " -> API OK dans Kubernetes"
+              echo " -> API OK in Kubernetes"
               curl -fsS http://localhost:8080/version | grep "sha-${GITHUB_SHA::7}"
               exit 0
             fi
             sleep 1
           done
-          echo "Le Service n'a pas repondu" >&2
+          echo "The Service did not respond" >&2
           exit 1
 
-      - name: Diagnostic en cas d'echec
+      - name: Diagnostics on failure
         if: failure()
         run: |
           kubectl describe pods -l app=devops-pipeline
           kubectl logs -l app=devops-pipeline --tail=50
 
-  # Scan de securite de l'image : echoue si une faille CRITIQUE corrigeable existe
+  # Image security scan: fails if a fixable CRITICAL vulnerability exists
+  # (the job id stays "securite": it is a required check on main)
   securite:
     needs: lint-and-test
     runs-on: ubuntu-latest
@@ -158,15 +159,15 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Construire l'image
+      - name: Build the image
         run: docker build -t devops-pipeline:ci .
 
-      - name: Rapport complet (HIGH et CRITICAL, informatif)
+      - name: Full report (HIGH and CRITICAL, informational)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             "$TRIVY_IMAGE" image --severity HIGH,CRITICAL --exit-code 0 devops-pipeline:ci
 
-      - name: Bloquer si faille CRITICAL corrigeable
+      - name: Block on fixable CRITICAL vulnerabilities
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             "$TRIVY_IMAGE" image --severity CRITICAL --ignore-unfixed --exit-code 1 devops-pipeline:ci

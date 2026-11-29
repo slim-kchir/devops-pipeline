@@ -1,5 +1,5 @@
-# Service de conteneurs Lightsail : une URL HTTPS publique, prix fixe,
-# sans reseau (VPC) ni load balancer a configurer.
+# Lightsail container service: a public HTTPS URL, fixed price,
+# no network (VPC) or load balancer to configure.
 resource "aws_lightsail_container_service" "api" {
   name  = var.service_name
   power = var.power
@@ -10,7 +10,7 @@ resource "aws_lightsail_container_service" "api" {
   }
 }
 
-# Ce qui tourne dans le service : l'image publiee par la CI sur ghcr.io
+# What runs in the service: the image published by the CI on ghcr.io
 resource "aws_lightsail_container_service_deployment_version" "api" {
   service_name = aws_lightsail_container_service.api.name
 
@@ -27,7 +27,7 @@ resource "aws_lightsail_container_service_deployment_version" "api" {
     container_name = "api"
     container_port = 8000
 
-    # Lightsail remplace le conteneur s'il ne repond plus sur /health
+    # Lightsail replaces the container if it stops responding on /health
     health_check {
       path                = "/health"
       success_codes       = "200"

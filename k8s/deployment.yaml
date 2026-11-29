@@ -1,4 +1,4 @@
-# Deploiement de l'API dans Kubernetes (cluster kind ephemere en CI, gratuit).
+# Deploys the API to Kubernetes (ephemeral kind cluster in the CI, free).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,7 +15,7 @@ spec:
       labels:
         app: devops-pipeline
     spec:
-      # USER appuser est un nom : Kubernetes exige l'UID numerique pour verifier "non-root".
+      # USER appuser is a name: Kubernetes needs the numeric UID to verify "non-root".
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

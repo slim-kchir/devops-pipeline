@@ -1,4 +1,4 @@
-# Adresse stable devant les pods (repartit la charge entre les 2 replicas)
+# Stable address in front of the pods (load-balances across the 2 replicas)
 apiVersion: v1
 kind: Service
 metadata:

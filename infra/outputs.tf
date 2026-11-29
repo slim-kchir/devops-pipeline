@@ -1,9 +1,9 @@
 output "url" {
-  description = "URL publique de l'API"
+  description = "Public URL of the API"
   value       = aws_lightsail_container_service.api.url
 }
 
 output "health_url" {
-  description = "A ouvrir pour verifier que l'API repond"
+  description = "Open it to check that the API responds"
   value       = "${trimsuffix(aws_lightsail_container_service.api.url, "/")}/health"
 }
